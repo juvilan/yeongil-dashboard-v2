@@ -48,13 +48,15 @@ function menu(text){
 }
 function lessonCell(k){
  const full=s.tt[k]||''
- const parts=full.match(/^(.+?)\s+((?:\S+\/)?\d+(?:-\d+|학년).*?)$/u)
- const subject=parts?parts[1]:full
+ const code=full.match(/\s([A-Z])$/u)?.[1]||''
+ const base=code?full.slice(0,-2).trim():full
+ const parts=base.match(/^(.+?)\s+((?:\S+\/)?\d+(?:-\d+|학년).*?)$/u)||(code?base.match(/^(.+)\s+(\S+)$/u):null)
+ const subject=parts?parts[1]:base
  const short=subject.replace(/인공지능\s*수학/g,'AI수학')
  const group=parts?parts[2]:''
  const label=k[0]+'요일 '+k[1]+'교시 · '+(full||'수업 추가')
  const main=short===subject?esc(subject):`<span class="subject-long">${esc(subject)}</span><span class="subject-short">${esc(short)}</span>`
- return `<td><button data-a="tt:${k}" title="${esc(label)}" aria-label="${esc(label)}" class="${full?'filled':''}"><span class="subject">${main}</span>${group?`<span class="classroom">${esc(group)}</span>`:''}</button></td>`
+ return `<td><button data-a="tt:${k}" title="${esc(label)}" aria-label="${esc(label)}" class="${full?'filled':''}"><span class="subject">${main}</span>${group||code?`<span class="classroom"><span>${esc(group)}</span>${code?`<b class="tt-block" aria-label="${code} 블록">${code}</b>`:""}</span>`:''}</button></td>`
 }
 function board(part=false){
  place(s.layout)
@@ -291,7 +293,7 @@ main.addEventListener('click',e=>{
 
  if(k==='projects'){location.hash='projects';return}
  if(k==='importtt')return timetable({modal,chosen,s,esc,week,iso,date})
- if(k==='tt')return modal(v[0]+'요일 '+v[1]+'교시',`<label>수업명 (비우면 삭제)<input maxlength="64" name="text" value="${esc(s.tt[v])}"></label>`,o=>s.tt[v]=o.text.trim())
+ if(k==='tt')return modal(v[0]+'요일 '+v[1]+'교시',`<label>수업명 · 반 · 블록 (비우면 삭제)<input placeholder="예) 인공지능 수학 2-1 L" maxlength="64" name="text" value="${esc(s.tt[v])}"></label>`,o=>s.tt[v]=o.text.trim())
  if(k==='clip')return modal('문구 추가','<label>복사할 문구<textarea name="text" required maxlength="3000"></textarea></label>',o=>s.clips.unshift(o.text))
  if(k==='copy')return (navigator.clipboard?.writeText?.(s.clips[v])??Promise.reject()).then(()=>tell('복사했습니다')).catch(()=>tell('복사 권한을 확인하세요'))
  if(k==='remove'){s.clips.splice(+v,1);save()}

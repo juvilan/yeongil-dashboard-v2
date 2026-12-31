@@ -230,3 +230,8 @@ output button{color:#c7c6ff;margin-left:6px;text-decoration:underline}
 @media(max-width:980px){.bar .state{display:none}nav button.ib{padding-inline:5px;gap:4px}}
 @media(max-width:450px){nav button.ib .ico{display:none}}
 #lounge .yc-msg.room-selected{border-color:var(--c-pri);background:var(--c-soft)}
+
+#card-tt .classroom:has(.tt-block){display:flex;align-items:center;gap:3px;opacity:1;min-width:0}
+#card-tt .classroom>span{overflow:hidden;text-overflow:ellipsis}
+#card-tt .tt-block{flex:none;background:light-dark(#5245c9,#cec8ff);color:light-dark(white,#262045);border-radius:4px;min-width:1.3em;text-align:center;font-size:1em;line-height:1.15}
+@container periods (max-height:260px){#card-tt td button:has(.tt-block){font-size:11px;line-height:1.03}}

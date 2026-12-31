@@ -13,9 +13,16 @@
   }
   // 고르기 목록의 과목 (분반·수준별 나눔을 떼어 낸 것)
   const subjectOf = (s) => parts(s).base;
-  const keyOf = (r) => `${r.track ? `${r.track}|` : ''}${r.grade}|${r.klass}|${r.subject}`;
+  function block(r) {
+    const room = (r.room || '').trim()
+    if (!/\s[A-Z]$/.test(room)) return ''
+    const label = room.startsWith(r.subject) ? room.slice(r.subject.length).trim() : room
+    return label || room
+  }
+  const keyOf = (r) => `${r.track ? `${r.track}|` : ''}${r.grade}|${r.klass}|${r.subject}|${block(r)}`;
   // 시간표 칸에 적을 반: "2-3", 분반이면 "2학년 3분반", 수준별이면 "1-1 영어A 1반-1"
   function klassOf(r) {
+    if(block(r)) return block(r)
     const p = parts(r.subject);
     const g = r.grade ? `${r.grade}학년` : '';
     if (r.klass) return [r.grade ? `${r.grade}-${r.klass}` : r.klass, p.extra].filter(Boolean).join(' ');
@@ -85,7 +92,7 @@
       if (r.period > periodCount) { if (wd >= 1 && wd <= 5) over.add(`${wd}:${r.period}`); continue; }
       if (dayOf.get(wd) !== r.date) continue;
       const k = `${wd}:${r.period}`;
-      const lesson = { subject: subjectOf(r.subject).slice(0, 20), klass: klassOf(r).slice(0, 20), room: (r.room || '').slice(0, 20) }; // 시간표 칸은 20자까지
+      const lesson = { subject: subjectOf(r.subject).slice(0, 20), klass: block(r) || klassOf(r).slice(0, 20), room: (r.room || '').slice(0, 20) }; // 시간표 칸은 20자까지
       if (!cand.has(k)) cand.set(k, new Map());
       cand.get(k).set(`${lesson.subject}\u0000${lesson.klass}\u0000${lesson.room}`, lesson);
     }
