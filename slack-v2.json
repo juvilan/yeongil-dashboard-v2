@@ -1,0 +1,26 @@
+{
+  "display_information": {
+    "name": "영일고 교무실 V2"
+  },
+  "oauth_config": {
+    "redirect_urls": [
+      "https://juvilan.github.io/yeongil-dashboard-v2/callback.html"
+    ],
+    "scopes": {
+      "user": [
+        "channels:read",
+        "groups:read",
+        "chat:write",
+        "channels:history",
+        "groups:history",
+        "users:read"
+      ]
+    },
+    "pkce_enabled": true
+  },
+  "settings": {
+    "org_deploy_enabled": false,
+    "socket_mode_enabled": false,
+    "token_rotation_enabled": false
+  }
+}

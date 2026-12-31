@@ -1,8 +1,9 @@
 import './neistt-logic.js'
 export function timetable({modal,chosen,s,esc,week,iso,date}){
  let pending=null,run=0
- modal('시간표 가져오기',`<div class="line"><button hidden type="button" id="teacher"></button><button type="button" id="classes">나이스 과목·반</button></div><div id="lookup"></div><div role="status" id="ttmsg"></div><div id="preview"></div>`,()=>{
+ modal('시간표 가져오기',`<div class="line"><button type="button" id="teacher">교사 이름 검색</button><button type="button" id="classes">나이스 과목·반</button></div><div id="lookup"></div><div role="status" id="ttmsg"></div><div id="preview"></div>`,()=>{
   if(!pending)return false
+  if(q('teacher').getAttribute('aria-pressed')==='true'&&Object.values(s.tt).some(Boolean)&&!confirm('기존 시간표와 직접 입력한 보강을 교체할까요?'))return false
   s.tt=pending;return true
  })
  const dlg=document.querySelector('#popup'),q=id=>dlg.querySelector('#'+id)
@@ -31,7 +32,25 @@ export function timetable({modal,chosen,s,esc,week,iso,date}){
   ++run;reset()
   q('teacher').setAttribute('aria-pressed',teacher)
   q('classes').setAttribute('aria-pressed',!teacher)
-  {
+  if(teacher){
+   area.innerHTML='<p class="sub">학교에서 받은 전체교사 시간표 엑셀을 선택하세요. 이 기기에서만 검색하며 적용한 수업만 저장합니다.</p><label>이름<input id="who" autocomplete="off" maxlength="40" placeholder="본인 이름"></label><label>전체교사 시간표 (.xlsx)<input type="file" id="book" accept=".xlsx"></label><button type="button" id="find">내 시간표 찾기</button>'
+   const who=q('who'),book=q('book')
+   who.oninput=book.onchange=()=>{run++;reset()}
+   q('find').onclick=async()=>{
+    const n=++run;reset()
+    if(!who.value.trim()){msg.textContent='이름을 입력하세요.';who.focus();return}
+    if(!book.files.length){msg.textContent='학교 시간표 파일을 선택하세요.';return}
+    msg.textContent='이 기기에서 시간표를 확인하고 있습니다.'
+    try{
+     const {lookup}=await import('./teacher-local.js')
+     const result=await lookup(book.files[0],who.value)
+     if(!valid(n))return
+     if(result.error){msg.textContent=result.error;return}
+     show(result.cells,true)
+    }catch{if(valid(n))msg.textContent='파일을 읽지 못했습니다. 월1~금7 교시가 있는 학교 양식의 .xlsx 파일을 선택하세요.'}
+   }
+   who.focus()
+  }else{
    area.innerHTML='<p class="sub">나이스 공개 시간표에는 교사 이름이 없습니다. 수업이 있는 주를 고르고 담당 과목·반을 선택하세요.</p><label>기준일<input type="date" id="on"></label><button type="button" id="find">해당 주 조회</button><div id="choices"></div>'
    const on=q('on'),choices=q('choices'),logic=window.NeisTtLogic
    on.value=chosen
@@ -78,7 +97,7 @@ export function timetable({modal,chosen,s,esc,week,iso,date}){
    }
   }
  }
- area.onkeydown=e=>{if(e.key==='Enter'&&e.target.tagName==='INPUT'){e.preventDefault();if(e.target.id!=='filter'&&e.target.type!=='checkbox')q('find').click()}}
- dlg.addEventListener('close',()=>{run++;area.replaceChildren()},{once:true})
- q('teacher').onclick=()=>mode(true);q('classes').onclick=()=>mode(false);mode(false)
+ area.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing&&e.target.tagName==='INPUT'&&e.target.type!=='file'){e.preventDefault();if(e.target.id!=='filter'&&e.target.type!=='checkbox')q('find').click()}}
+ dlg.addEventListener('close',()=>{run++;area.replaceChildren();preview.replaceChildren()},{once:true})
+ q('teacher').onclick=()=>mode(true);q('classes').onclick=()=>mode(false);mode(true)
 }

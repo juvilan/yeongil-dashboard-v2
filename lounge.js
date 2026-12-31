@@ -37,7 +37,9 @@ export function lounge(capture,onLogin){
    const login=node('button','Slack 계정 연결'),status=node('p','이미 JUVILAN에 참여했다면 바로 연결하세요.')
    status.setAttribute('role','status')
    login.className='action primary'
-   if(!clientId){login.hidden=true;status.textContent='대시보드 연결 설정 전입니다. 가입한 선생님은 Slack에서 업무방을 열어 주세요.'}
+   if(!clientId){login.hidden=true;status.textContent='학교 관리자가 Slack 연결을 마치면 여기서 로그인할 수 있습니다. '
+    const guide=node('a','관리자 설정 안내 ↗')
+    guide.href='./slack-guide.html';guide.target='_blank';guide.rel='noopener';status.append(guide)}
    body.append(status,login)
    const link=node('a','Slack에서 JUVILAN 열기 ↗')
    link.href='https://app.slack.com/client/T0997P26GKW'
