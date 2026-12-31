@@ -61,7 +61,7 @@ export function lounge(capture,onLogin){
     login.disabled=true;status.textContent='Slack 인증을 확인하고 있습니다…'
     try{
      if(await connectAccount(()=>id===round,m=>status.textContent=m)&&id===round){
-      account=sid();last=null;sessionStorage.removeItem(key);sessionStorage.removeItem(nameKey);show();onLogin()
+      editors.clear();account=sid();last=null;sessionStorage.removeItem(key);sessionStorage.removeItem(nameKey);show();onLogin()
      }
     }catch(e){if(id===round)status.textContent=explain(e)}
     finally{login.disabled=false}
@@ -81,9 +81,78 @@ export function lounge(capture,onLogin){
  function toggle(){panel.hidden?show():close()}
  function sync(){
   if(account===sid())return
-  account=sid();last=null;sessionStorage.removeItem(key);sessionStorage.removeItem(nameKey)
+  editors.clear();account=sid();last=null;sessionStorage.removeItem(key);sessionStorage.removeItem(nameKey)
   if(!panel.hidden)show()
   feed()
+ }
+ const editors=new Map()
+ function composer(room,session){
+  const saved=editors.get(room)
+  if(saved?.session===session)return saved
+  const form=node('form',''),dest=node('strong',''),note=node('small','')
+  const target=node('div',''),quote=node('span',''),cancel=node('button','취소')
+  const input=node('textarea',''),send=node('button','보내기'),line=node('div','')
+  const label=sessionStorage.getItem(nameKey)||room
+  dest.textContent='#'+label
+  form.className='brief-compose'
+  note.setAttribute('role','status')
+  cancel.type='button';target.className='brief-target';target.append(quote,cancel)
+  input.rows=2;input.maxLength=4000;send.className='action primary';send.type='submit'
+  line.append(input,send);line.className='brief-line'
+  form.append(dest,target,line,note)
+  const drafts=new Map()
+  let message=null,busy=false,uncertain=false
+  const current=()=>session===sid()&&room===channel()&&form.isConnected
+  function update(){
+   input.readOnly=busy;cancel.disabled=busy
+   send.disabled=busy||!input.value.trim()
+   send.textContent=busy?'전송 중':message?'댓글 보내기':'보내기'
+  }
+  function choose(m,focus=true){
+   if(busy)return
+   const old=message?.ts||''
+   if(input.value)drafts.set(old,input.value);else drafts.delete(old)
+   message=m
+   target.hidden=!m
+   quote.textContent=m?(m.name||'선생님')+' · '+m.text:''
+   quote.title=quote.textContent
+   input.value=drafts.get(m?.ts||'')||''
+   input.placeholder=m?'댓글을 입력하세요':'업무방에 새 글 쓰기'
+   input.setAttribute('aria-label','#'+label+(m?' 댓글':' 새 글'))
+   note.textContent='';uncertain=false;update()
+   if(focus)input.focus({preventScroll:true})
+  }
+  cancel.onclick=()=>choose(null)
+  input.oninput=()=>{note.textContent='';update()}
+  input.onkeydown=e=>{
+   if(e.key==='Enter'&&!e.isComposing&&(e.ctrlKey||e.metaKey)){
+    e.preventDefault()
+    if(!send.disabled)form.requestSubmit()
+   }
+  }
+  form.onsubmit=async e=>{
+   e.preventDefault()
+   const text=input.value.trim(),thread=message?.ts
+   if(!text||busy||!current())return
+   if(uncertain&&!confirm('이전 글이 이미 전송됐을 수 있습니다. 다시 보낼까요?'))return
+   busy=true;update();note.textContent='Slack에 보내는 중…'
+   try{
+    await api('send',{channel:room,text,id:crypto.randomUUID(),...(thread?{thread}:{})})
+    if(session!==sid())return
+    busy=false;input.value='';choose(null,false)
+    note.textContent=thread?'댓글을 보냈습니다.':'새 글을 보냈습니다.'
+    last=null
+    if(current())feed()
+   }catch(err){
+    uncertain=!['channel_changed','ratelimited','expired','missing_scope','invalid','not_in_channel'].includes(err.message)
+    note.textContent=uncertain?'전송 결과를 확인할 수 없습니다. 다시 보내기 전에 Slack을 확인하세요.':
+     err.message==='ratelimited'?'잠시 후 다시 보내 주세요.':'전송하지 못했습니다. 교무실에서 업무방과 권한을 확인하세요.'
+   }finally{busy=false;update()}
+  }
+  choose(null,false)
+  const editor={form,session,reply:m=>{if(current())choose(m)}}
+  editors.set(room,editor)
+  return editor
  }
  async function feed(){
   const box=document.querySelector('#news-feed'),room=channel(),session=sid(),stamp=++seq
@@ -95,7 +164,13 @@ export function lounge(capture,onLogin){
   }
   if(!session)return invite('Slack에서 함께 일하는 선생님들의 글을 확인하세요.','가입 안내 · 계정 연결')
   if(!room)return invite('소식을 받아 볼 업무방을 선택하세요.','업무방 선택')
-  if(!box.childNodes.length)box.textContent='소식을 불러오는 중…'
+  const editor=composer(room,session)
+  if(editor.form.parentNode!==box){
+   const list=node('div','소식을 불러오는 중…')
+   list.className='brief-list'
+   box.replaceChildren(editor.form,list)
+  }
+  const list=box.querySelector('.brief-list')
   const valid=()=>stamp===seq&&box.isConnected&&session===sid()&&room===channel()
   try{
    const cached=last&&last.room===room&&last.session===session&&Date.now()-last.at<30000
@@ -103,10 +178,9 @@ export function lounge(capture,onLogin){
    if(!valid())return
    if(!cached)last={messages,session,room,at:Date.now()}
    const items=messages.slice(-6).reverse()
-   box.replaceChildren()
-   const label=sessionStorage.getItem(nameKey)
-   if(label)box.append(node('small','#'+label+' · 최근 글'))
-   if(!items.length)box.append(node('p','아직 작성된 글이 없습니다.'))
+   const scroll=list.scrollTop
+   list.replaceChildren()
+   if(!items.length)list.append(node('p','아직 작성된 글이 없습니다.'))
    for(const m of items){
     const b=node('button','')
     b.className='brief'
@@ -119,12 +193,23 @@ export function lounge(capture,onLogin){
        target.classList.add('room-selected');target.scrollIntoView({block:'center'})
       }else panel.querySelector('.yc-head button')?.click()
      }}
-    box.append(b)
+    const row=node('article',''),reply=node('button',m.replies?'댓글 '+m.replies+' · 답글 쓰기':'댓글 쓰기')
+    reply.className='brief-reply'
+    reply.onclick=()=>editor.reply(m)
+    row.append(b,reply);list.append(row)
    }
+   list.scrollTop=scroll
   }catch(e){
    if(!valid())return
    if(e.message==='expired'){sessionStorage.removeItem('yi-slack-session');sync();return}
-   invite('업무방 소식을 불러오지 못했습니다.','교무실 열기')
+   if(['channel_changed','not_in_channel','missing_scope','invalid'].includes(e.message)){
+    editors.delete(room);last=null
+    invite('업무방 접근 권한을 확인하세요.','교무실 열기')
+    return
+   }
+   const retry=node('button','소식 갱신 실패 · 다시 시도')
+   retry.onclick=()=>{last=null;feed()}
+   list.replaceChildren(retry)
   }
  }
  document.addEventListener('click',e=>{if(e.target.closest('[data-room]')&&panel.hidden)show()})
