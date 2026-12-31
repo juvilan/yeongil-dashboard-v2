@@ -1,0 +1,16 @@
+{
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "lang": "ko",
+  "name": "영일고 업무 대시보드",
+  "short_name": "영일고 교무실",
+  "description": "학교 일정과 시간표를 확인하고 개인 업무와 교무실 소식을 관리합니다.",
+  "display": "standalone",
+  "background_color": "#f4f6fa",
+  "theme_color": "#5046dd",
+  "icons": [
+    {"src": "yi-192.png", "sizes": "192x192", "type": "image/png"},
+    {"src": "yi-512.png", "sizes": "512x512", "type": "image/png"}
+  ]
+}

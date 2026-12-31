@@ -1,0 +1,26 @@
+#yi-install{position:relative;margin-left:auto;flex:none;z-index:10}
+#yi-install summary{cursor:pointer;list-style:none;color:light-dark(#483ad2,#cac4ff);font-size:14px;font-weight:650;padding:6px 10px;border-radius:9px;background:light-dark(#efedff,#353157)}
+#yi-install summary::-webkit-details-marker{display:none}
+#yi-install .install-box{background:var(--surface);color:inherit;position:absolute;right:0;top:calc(100% + 8px);border-radius:16px;box-shadow:0 10px 32px #080e3030;border:1px solid #8894bb55;padding:18px;width:min(340px,92vw)}
+#yi-install .install-box p{margin:6px 0 12px;font-size:14px;line-height:1.5}
+#yi-install .line{gap:2px}
+#yi-install button{font-size:13px;padding:7px 9px;white-space:nowrap}
+#yi-install-status{position:fixed;top:10px;right:3%;background:var(--surface);padding:12px;z-index:100}
+.bar:has(#yi-install:not([hidden])) .state{display:none}
+@media(min-width:1180px){
+ .bar:has(#yi-install:not([hidden])){gap:24px}
+ #yi-install:not([hidden]){display:block}
+ #yi-install summary{display:none}
+ #yi-install:not([hidden])::details-content{content-visibility:visible;display:block}
+ #yi-install .install-box{position:static;display:flex;align-items:center;gap:10px;border:0;box-shadow:none;width:auto;padding:0}
+ #yi-install .install-box b{font-size:14px}
+ #yi-install .install-box p{display:none}
+}
+@media(max-width:730px){#yi-install{order:-1;position:absolute;right:3.2%;top:6px}}
+@media(max-height:500px){#yi-install{display:none}}
+.team-area{margin:0 0 20px;padding:16px;background:var(--surface);border-radius:16px}
+.team-area details{padding:12px 0;border-top:1px solid #8591ac44;overflow-wrap:anywhere}
+.team-area summary{cursor:pointer;font-weight:650}
+.team-area p{white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px}
+.team-area select{max-width:100%;padding:8px;min-width:0}
+.team-area details>div{padding-inline-start:14px;border-inline-start:3px solid #8580ee}

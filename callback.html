@@ -1,0 +1,11 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="referrer" content="no-referrer"><title>교무실 연결</title>
+<p>대시보드로 돌아가 연결 상태를 확인하세요.</p>
+<script>
+const params=new URLSearchParams(location.search)
+history.replaceState(null,'',location.pathname)
+if(params.has('state')){
+ const bus=new BroadcastChannel('yi-auth-'+params.get('state'))
+ bus.postMessage({code:params.get('code')})
+ bus.close()
+}
+</script></html>
