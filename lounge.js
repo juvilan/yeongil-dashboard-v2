@@ -1,3 +1,4 @@
+import {sameWindow,hasResponse,explain} from './direct.js'
 import {clientId} from './config.js'
 import {connectAccount,slackRequest as api} from './projects.js'
 import {mountChat} from './chat.js'
@@ -40,17 +41,29 @@ export function lounge(capture,onLogin){
    if(!clientId){login.hidden=true;status.textContent='학교 관리자가 Slack 연결을 마치면 여기서 로그인할 수 있습니다. '
     const guide=node('a','관리자 설정 안내 ↗')
     guide.href='./slack-guide.html';guide.target='_blank';guide.rel='noopener';status.append(guide)}
-   body.append(status,login)
+   const here=node('button','Slack 계정 연결')
+   login.textContent='팝업으로 연결'
+   login.className='room-popup'
+   here.className='action primary'
+   here.hidden=!clientId
+   here.onclick=async()=>{
+    if([...document.querySelectorAll('main textarea')].some(t=>t.id!=='note'&&t.value.trim())&&!confirm('저장하지 않은 입력이 사라질 수 있습니다. 같은 창에서 Slack을 열까요?'))return
+    status.textContent='이 창에서 Slack 로그인 화면으로 이동합니다…'
+    here.disabled=true
+    setTimeout(()=>{if(here.isConnected&&here.disabled){here.disabled=false;status.textContent='화면이 바뀌지 않으면 팝업으로 연결해 주세요.'}},8000)
+    try{await sameWindow()}catch(e){here.disabled=false;status.textContent=explain(e)}
+   }
+   body.append(status,here,login)
    const link=node('a','Slack에서 JUVILAN 열기 ↗')
    link.href='https://app.slack.com/client/T0997P26GKW'
    link.target='_blank';link.rel='noopener noreferrer';body.append(link)
    login.onclick=async()=>{
-    login.disabled=true
+    login.disabled=true;status.textContent='Slack 인증을 확인하고 있습니다…'
     try{
      if(await connectAccount(()=>id===round,m=>status.textContent=m)&&id===round){
       account=sid();last=null;sessionStorage.removeItem(key);sessionStorage.removeItem(nameKey);show();onLogin()
      }
-    }catch(e){status.textContent=e.message==='unconfigured'?'Slack 앱 연결 설정 전입니다. 아래 링크에서 업무방을 열 수 있어요.':e.message==='popup_blocked'?'팝업을 허용하고 다시 눌러 주세요.':'연결하지 못했습니다. JUVILAN 로그인 상태를 확인하고 다시 시도하세요.'}
+    }catch(e){if(id===round)status.textContent=explain(e)}
     finally{login.disabled=false}
    }
    return
@@ -118,5 +131,6 @@ export function lounge(capture,onLogin){
  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!panel.hidden&&!document.querySelector('dialog[open]'))close()})
  setInterval(()=>{if(!document.hidden){sync();if(document.querySelector('#news-feed')?.getClientRects().length)feed()}},60000)
  setInterval(sync,1500)
+ if(hasResponse())setTimeout(()=>{show();panel.querySelector('.room-popup')?.click()},0)
  return {feed,toggle}
 }

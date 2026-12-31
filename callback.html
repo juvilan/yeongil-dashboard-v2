@@ -1,11 +1,19 @@
 <!doctype html><html lang="ko"><meta charset="utf-8"><meta name="referrer" content="no-referrer"><title>교무실 연결</title>
-<p>대시보드로 돌아가 연결 상태를 확인하세요.</p>
+<p id="msg">대시보드에서 연결을 확인하고 있습니다.</p>
 <script>
 const params=new URLSearchParams(location.search)
 history.replaceState(null,'',location.pathname)
-if(params.has('state')){
- const bus=new BroadcastChannel('yi-auth-'+params.get('state'))
- bus.postMessage({code:params.get('code')})
- bus.close()
-}
+const state=params.get('state'),payload={code:params.get('code'),error:params.get('error')}
+const msg=document.querySelector('#msg')
+const key='yi-v2-auth'
+const saved=JSON.parse(sessionStorage.getItem(key)||'null')
+if(state&&saved?.state===state&&saved.until>Date.now()){
+ sessionStorage.setItem(key,JSON.stringify({...saved,response:payload}))
+ location.replace('./'+saved.hash)
+}else if(state&&/^[\w-]{43}$/.test(state)){
+ const bus=new BroadcastChannel('yi-auth-'+state)
+ bus.onmessage=e=>{if(e.data?.received){bus.close();msg.textContent='인증 결과를 전달했습니다. 대시보드에서 확인하세요.'}}
+ bus.postMessage(payload)
+ setTimeout(()=>{bus.close();msg.textContent='이 창을 닫고 원래 교무실에서 연결 상태를 확인하세요. 대기 중이면 ‘Slack 계정 연결’을 이용하세요.'},6000)
+}else msg.textContent='인증 요청을 확인할 수 없습니다. 대시보드에서 다시 시작해 주세요.'
 </script></html>
