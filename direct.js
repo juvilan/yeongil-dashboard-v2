@@ -1,8 +1,15 @@
 import {clientId,team} from './config.js'
 const sk='yi-slack-session'
-sessionStorage.removeItem(sk)
+// 새로고침해도 이어지도록 이 탭의 sessionStorage 에만 둔다. 탭·앱을 닫으면 사라진다.
+const ak='yi-slack-auth'
 let live=null,attempt=0
-function disconnect(){live=null;sessionStorage.removeItem(sk)}
+function disconnect(){live=null;sessionStorage.removeItem(sk);sessionStorage.removeItem(ak)}
+function start(auth){live={...auth,names:new Map(),channels:new Map(),sent:new Set()}}
+try{
+ const saved=JSON.parse(sessionStorage.getItem(ak)||'null')
+ if(saved?.token&&saved.uid&&saved.team_id===team&&saved.sid===sessionStorage.getItem(sk))start(saved)
+ else disconnect()
+}catch{disconnect()}
 const b64=bytes=>btoa(String.fromCharCode(...bytes)).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'')
 const random=()=>b64(crypto.getRandomValues(new Uint8Array(32)))
 async function request(method,params,token){
@@ -50,8 +57,10 @@ async function finish(response,verifier,active,progress){
  const info=await request('auth.test',{},token)
  if(info.team_id!==team||(u?.id&&info.user_id!==u.id)||!info.user_id||info.bot_id)throw Error('wrong_team')
  if(!active())return false
- sessionStorage.setItem(sk,random())
- live={token,uid:info.user_id,user:info.user,team:info.team,names:new Map(),channels:new Map(),sent:new Set()}
+ const auth={token,uid:info.user_id,user:info.user,team:info.team,team_id:info.team_id,sid:random()}
+ sessionStorage.setItem(sk,auth.sid)
+ sessionStorage.setItem(ak,JSON.stringify(auth))
+ start(auth)
  return true
 }
 export async function connectAccount(active,progress=()=>{}){
@@ -84,7 +93,7 @@ export async function connectAccount(active,progress=()=>{}){
 export async function slackRequest(method,{channel,thread,cursor,text,id}={}){
  if(method==='logout'){disconnect();return {}}
  const s=live
- if(!s||!sessionStorage.getItem(sk))throw Error('expired')
+ if(!s||!sessionStorage.getItem(sk)){disconnect();throw Error('expired')}
  const api=async(name,data)=>{
   if(s!==live)throw Error('expired')
   const r=await request(name,data,s.token)
@@ -100,7 +109,7 @@ export async function slackRequest(method,{channel,thread,cursor,text,id}={}){
    next=page.response_metadata?.next_cursor
   }while(next&&channels.size<1000)
   s.channels=channels
-  return {channels:[...channels.values()],team:s.team,user:s.user}
+  return {channels:[...channels.values()],team:s.team,user:s.user,uid:s.uid}
  }
  if(!s.channels.has(channel))throw Error('channel_changed')
  const v=(await api('conversations.info',{channel})).channel

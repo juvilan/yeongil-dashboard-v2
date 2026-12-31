@@ -5,8 +5,12 @@ import {mountChat} from './chat.js'
 const sid=()=>sessionStorage.getItem('yi-slack-session')
 const key='yi-brief-channel'
 const nameKey='yi-brief-label'
+const homeKey='yi-login-home' // 홈 카드에서 시작한 로그인 표시
+const draftKey='yi-brief-drafts' // 로그인이 끊긴 동안만 이 탭에 쓰던 글 보관
+const lostRoom=['channel_changed','not_in_channel','missing_scope','invalid','channel_not_found','is_archived']
+const roomKey='yi-brief-room' // 이 기기에서 마지막으로 고른 업무방 번호만 기억
 const node=(tag,text)=>{const el=document.createElement(tag);el.textContent=text;return el}
-export function lounge(capture,onLogin){
+export function lounge(capture,onLogin,reveal=()=>true){
  const panel=document.createElement('aside')
  panel.id='lounge'
  panel.hidden=true
@@ -50,6 +54,7 @@ export function lounge(capture,onLogin){
     if([...document.querySelectorAll('main textarea')].some(t=>t.id!=='note'&&t.value.trim())&&!confirm('저장하지 않은 입력이 사라질 수 있습니다. 같은 창에서 Slack을 열까요?'))return
     status.textContent='이 창에서 Slack 로그인 화면으로 이동합니다…'
     here.disabled=true
+    sessionStorage.removeItem(homeKey)
     setTimeout(()=>{if(here.isConnected&&here.disabled){here.disabled=false;status.textContent='화면이 바뀌지 않으면 팝업으로 연결해 주세요.'}},8000)
     try{await sameWindow()}catch(e){here.disabled=false;status.textContent=explain(e)}
    }
@@ -74,34 +79,107 @@ export function lounge(capture,onLogin){
    const result=await api(method,args)
    if(session!==sid())throw Error('expired')
    return result
-  },capture,focusTs,channel:channel(),saveChannel:(c,label)=>{sessionStorage.setItem(key,c);sessionStorage.setItem(nameKey,label);last=null;feed()},connect:async()=>{
+  },capture,focusTs,channel:channel()||localStorage.getItem(roomKey)||'',saveChannel:(id,name)=>setRoom({id,name}),connect:async()=>{
    if(id===round){sessionStorage.removeItem('yi-slack-session');sync()}
   }})
  }
  function toggle(){panel.hidden?show():close()}
  function sync(){
   if(account===sid())return
-  editors.clear();account=sid();last=null;sessionStorage.removeItem(key);sessionStorage.removeItem(nameKey)
+  const rooms={}
+  for(const [id,e] of editors){const d=e.keep();if(d)rooms[id]=d}
+  if(uid&&Object.keys(rooms).length)sessionStorage.setItem(draftKey,JSON.stringify({uid,rooms}))
+  editors.clear();roomsLoad=null;uid='';retried='';autoRoom=true;account=sid();last=null;sessionStorage.removeItem(key);sessionStorage.removeItem(nameKey)
   if(!panel.hidden)show()
   feed()
+ }
+ let loginBusy=false,loginMsg='',roomsLoad=null,autoRoom=true,uid='',retried=''
+ // 홈 카드 안에서 로그인. resume: Slack 로그인 화면에서 돌아온 직후
+ async function homeLogin(resume){
+  if(loginBusy)return
+  loginBusy=true
+  try{
+   if(!resume&&typeof sameWindow==='function'){
+    loginMsg='이 창에서 Slack 로그인 화면으로 이동합니다…';feed()
+    sessionStorage.setItem(homeKey,'1')
+    await sameWindow()
+    await new Promise(ok=>setTimeout(ok,8000))
+    loginMsg='화면이 바뀌지 않으면 다시 눌러 주세요.'
+    return
+   }
+   loginMsg='Slack 연결을 확인하고 있습니다…';feed()
+   if(resume)for(let i=0;i<20&&!reveal();i++)await new Promise(ok=>setTimeout(ok,50))
+   const ok=await connectAccount(()=>true,m=>{loginMsg=m;feed()})
+   loginMsg=''
+   if(ok){sync();onLogin()}
+  }catch(e){loginMsg=typeof explain==='function'?explain(e):'연결하지 못했습니다. 팝업을 허용하고 다시 시도하세요.'}
+  finally{loginBusy=false;if(!sid())feed()}
+ }
+ function loginCard(box){
+  const status=node('p',loginMsg||'Slack에서 함께 일하는 선생님들의 글을 확인하고 바로 쓰세요.')
+  status.setAttribute('role','status')
+  const go=node('button','Slack 계정 연결'),help=node('button','처음이세요? 가입 안내')
+  go.className='action primary';go.disabled=loginBusy
+  go.hidden=typeof clientId!=='undefined'&&!clientId
+  go.onclick=()=>homeLogin()
+  help.className='brief-reply';help.onclick=()=>{if(panel.hidden)show()}
+  box.replaceChildren(status,go,help)
+ }
+ function setRoom({id,name}){
+  sessionStorage.setItem(key,id);sessionStorage.setItem(nameKey,name);localStorage.setItem(roomKey,id)
+  autoRoom=true;last=null
+  if(roomsLoad?.list&&!roomsLoad.list.some(c=>c.id===id))roomsLoad.at=0
+  feed()
+ }
+ function loadRooms(session){
+  const old=roomsLoad?.session===session?roomsLoad:null
+  if(old&&Date.now()-old.at<55000)return old.promise
+  const load={session,at:Date.now(),list:old?.list}
+  load.promise=api('channels').then(r=>{uid=r.uid||'';return load.list=r.channels}).catch(e=>{
+   if(load.list&&e.message!=='expired')return load.list // 잠깐 실패하면 알던 목록을 쓰고 다음 갱신 때 다시 받음
+   if(roomsLoad===load)roomsLoad=null
+   throw e
+  })
+  roomsLoad=load
+  return load.promise
+ }
+ function roomSelect(rooms,room){
+  const pick=node('select','')
+  pick.className='brief-room';pick.dataset.rooms=JSON.stringify(rooms);pick.setAttribute('aria-label','업무방 선택')
+  const add=(value,text)=>{const o=node('option',text);o.value=value;pick.append(o)}
+  if(!room)add('','업무방을 선택하세요')
+  else if(!rooms.some(c=>c.id===room))add(room,'#'+(sessionStorage.getItem(nameKey)||room))
+  for(const c of rooms)add(c.id,(c.private?'🔒 ':'#')+c.name)
+  pick.value=room
+  pick.onchange=()=>{
+   const c=rooms.find(c=>c.id===pick.value)
+   if(!c)return
+   const open=!panel.hidden
+   if(open&&[...panel.querySelectorAll('textarea')].some(t=>t.value.trim())&&!confirm('교무실 창에 작성 중인 글이 지워집니다. 업무방을 바꿀까요?')){pick.value=room;return}
+   setRoom(c)
+   if(open){show();pick.focus({preventScroll:true})}
+  }
+  return pick
  }
  const editors=new Map()
  function composer(room,session){
   const saved=editors.get(room)
   if(saved?.session===session)return saved
-  const form=node('form',''),dest=node('strong',''),note=node('small','')
+  const form=node('form',''),note=node('small','')
   const target=node('div',''),quote=node('span',''),cancel=node('button','취소')
   const input=node('textarea',''),send=node('button','보내기'),line=node('div','')
-  const label=sessionStorage.getItem(nameKey)||room
-  dest.textContent='#'+label
+  const label=()=>sessionStorage.getItem(nameKey)||room
   form.className='brief-compose'
   note.setAttribute('role','status')
   cancel.type='button';target.className='brief-target';target.append(quote,cancel)
   input.rows=2;input.maxLength=4000;send.className='action primary';send.type='submit'
   line.append(input,send);line.className='brief-line'
-  form.append(dest,target,line,note)
-  const drafts=new Map()
-  let message=null,busy=false,uncertain=false
+  form.append(target,line,note)
+  const kept=JSON.parse(sessionStorage.getItem(draftKey)||'null')
+  const back=uid&&kept?.uid===uid?kept.rooms[room]:null
+  const drafts=new Map(back?.drafts||[])
+  if(back){delete kept.rooms[room];Object.keys(kept.rooms).length?sessionStorage.setItem(draftKey,JSON.stringify(kept)):sessionStorage.removeItem(draftKey)}
+  let message=null,busy=false,uncertain=false,first=true
   const current=()=>session===sid()&&room===channel()&&form.isConnected
   function update(){
    input.readOnly=busy;cancel.disabled=busy
@@ -111,14 +189,15 @@ export function lounge(capture,onLogin){
   function choose(m,focus=true){
    if(busy)return
    const old=message?.ts||''
-   if(input.value)drafts.set(old,input.value);else drafts.delete(old)
+   if(input.value)drafts.set(old,input.value);else if(!first)drafts.delete(old)
+   first=false
    message=m
    target.hidden=!m
    quote.textContent=m?(m.name||'선생님')+' · '+m.text:''
    quote.title=quote.textContent
    input.value=drafts.get(m?.ts||'')||''
    input.placeholder=m?'댓글을 입력하세요':'업무방에 새 글 쓰기'
-   input.setAttribute('aria-label','#'+label+(m?' 댓글':' 새 글'))
+   input.setAttribute('aria-label','#'+label()+(m?' 댓글':' 새 글'))
    note.textContent='';uncertain=false;update()
    if(focus)input.focus({preventScroll:true})
   }
@@ -144,39 +223,75 @@ export function lounge(capture,onLogin){
     last=null
     if(current())feed()
    }catch(err){
-    uncertain=!['channel_changed','ratelimited','expired','missing_scope','invalid','not_in_channel'].includes(err.message)
+    uncertain=![...lostRoom,'ratelimited','expired'].includes(err.message)
     note.textContent=uncertain?'전송 결과를 확인할 수 없습니다. 다시 보내기 전에 Slack을 확인하세요.':
-     err.message==='ratelimited'?'잠시 후 다시 보내 주세요.':'전송하지 못했습니다. 교무실에서 업무방과 권한을 확인하세요.'
+     err.message==='ratelimited'?'잠시 후 다시 보내 주세요.':'전송하지 못했습니다. 업무방과 권한을 확인하세요.'
+    if(lostRoom.includes(err.message)){last=null;if(current())feed()}
    }finally{busy=false;update()}
   }
   choose(null,false)
-  const editor={form,session,reply:m=>{if(current())choose(m)}}
+  const editor={form,session,reply:m=>{if(current())choose(m)},resume:back?.active,
+   restore:m=>{editor.resume=null;if(!message&&input.value===(drafts.get('')||''))choose(m,false)},
+   keep:()=>{const all=new Map(drafts),ts=message?.ts||'';input.value.trim()?all.set(ts,input.value):all.delete(ts);return all.size?{drafts:[...all],active:ts}:null}}
   editors.set(room,editor)
   return editor
  }
  async function feed(){
   const box=document.querySelector('#news-feed'),room=channel(),session=sid(),stamp=++seq
   if(!box)return
-  function invite(msg,label){
-   const b=node('button',label)
-   b.className='action primary';b.onclick=()=>{if(panel.hidden)show();else panel.querySelector('button').focus()}
-   box.replaceChildren(node('p',msg),b)
+  if(!session)return loginCard(box)
+  const fresh=()=>stamp===seq&&box.isConnected&&session===sid()&&room===channel()
+  if(!box.childNodes.length)box.textContent='업무방을 확인하는 중…'
+  let rooms
+  try{rooms=await loadRooms(session)}
+  catch(e){
+   if(!fresh())return
+   if(e.message==='expired'){sessionStorage.removeItem('yi-slack-session');sync();return}
+   if(!room){
+    const retry=node('button','업무방을 불러오지 못했습니다 · 다시 시도')
+    retry.onclick=()=>feed();box.replaceChildren(retry)
+    return
+   }
+   rooms=[]
   }
-  if(!session)return invite('Slack에서 함께 일하는 선생님들의 글을 확인하세요.','가입 안내 · 계정 연결')
-  if(!room)return invite('소식을 받아 볼 업무방을 선택하세요.','업무방 선택')
+  if(!fresh())return
+  const kept=JSON.parse(sessionStorage.getItem(draftKey)||'null')
+  if(kept&&uid&&kept.uid!==uid)sessionStorage.removeItem(draftKey) // 다른 계정이면 버림
+  const known=rooms.find(c=>c.id===room)
+  if(known)sessionStorage.setItem(nameKey,known.name)
+  if(!room){
+   const saved=localStorage.getItem(roomKey)
+   const auto=autoRoom&&(rooms.find(c=>c.id===saved)||(rooms.length===1&&rooms[0]))
+   if(auto)return setRoom(auto)
+   if(rooms.length){
+    const shown=box.querySelector('.brief-room')
+    if(!shown||shown!==document.activeElement&&shown.dataset.rooms!==JSON.stringify(rooms))box.replaceChildren(node('p',autoRoom?'글을 보고 쓸 업무방을 고르세요.':'업무방을 열 수 없습니다. 다른 방을 고르세요.'),roomSelect(rooms,''))
+    return
+   }
+   const again=node('button','다시 확인')
+   again.className='action primary';again.onclick=()=>{roomsLoad=null;feed()}
+   box.replaceChildren(node('p','참여 중인 업무방이 없습니다. Slack에서 업무방에 참여한 뒤 다시 확인하세요.'),again)
+   return
+  }
   const editor=composer(room,session)
   if(editor.form.parentNode!==box){
-   const list=node('div','소식을 불러오는 중…')
+   const focused=box.contains(document.activeElement)&&document.activeElement.matches('.brief-room')
+   const list=node('div','소식을 불러오는 중…'),pick=roomSelect(rooms,room)
    list.className='brief-list'
-   box.replaceChildren(editor.form,list)
+   box.replaceChildren(pick,editor.form,list)
+   if(focused)pick.focus({preventScroll:true})
+  }else{
+   const pick=box.querySelector('.brief-room')
+   if(pick!==document.activeElement&&pick.dataset.rooms!==JSON.stringify(rooms))pick.replaceWith(roomSelect(rooms,room))
   }
   const list=box.querySelector('.brief-list')
-  const valid=()=>stamp===seq&&box.isConnected&&session===sid()&&room===channel()
   try{
    const cached=last&&last.room===room&&last.session===session&&Date.now()-last.at<30000
    const {messages}=cached?last:await api('history',{channel:room})
-   if(!valid())return
+   if(!fresh())return
+   retried=''
    if(!cached)last={messages,session,room,at:Date.now()}
+   if(editor.resume){const m=messages.find(m=>m.ts===editor.resume);if(m)editor.restore(m);else editor.resume=null}
    const items=messages.slice(-6).reverse()
    const scroll=list.scrollTop
    list.replaceChildren()
@@ -200,12 +315,14 @@ export function lounge(capture,onLogin){
    }
    list.scrollTop=scroll
   }catch(e){
-   if(!valid())return
+   if(!fresh())return
    if(e.message==='expired'){sessionStorage.removeItem('yi-slack-session');sync();return}
-   if(['channel_changed','not_in_channel','missing_scope','invalid'].includes(e.message)){
-    editors.delete(room);last=null
-    invite('업무방 접근 권한을 확인하세요.','교무실 열기')
-    return
+   if(lostRoom.includes(e.message)){
+    last=null;if(roomsLoad)roomsLoad.at=0
+    if(retried!==room){retried=room;return feed()} // 방 이름만 바뀐 경우 목록을 새로 받아 한 번 더
+    autoRoom=false
+    sessionStorage.removeItem(key);sessionStorage.removeItem(nameKey);box.replaceChildren()
+    return feed()
    }
    const retry=node('button','소식 갱신 실패 · 다시 시도')
    retry.onclick=()=>{last=null;feed()}
@@ -216,6 +333,6 @@ export function lounge(capture,onLogin){
  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!panel.hidden&&!document.querySelector('dialog[open]'))close()})
  setInterval(()=>{if(!document.hidden){sync();if(document.querySelector('#news-feed')?.getClientRects().length)feed()}},60000)
  setInterval(sync,1500)
- if(hasResponse())setTimeout(()=>{show();panel.querySelector('.room-popup')?.click()},0)
+ if(hasResponse())setTimeout(()=>{if(sessionStorage.getItem(homeKey)){sessionStorage.removeItem(homeKey);return homeLogin(true)}show();panel.querySelector('.room-popup')?.click()},0)
  return {feed,toggle}
 }

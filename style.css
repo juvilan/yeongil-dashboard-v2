@@ -247,6 +247,7 @@ output button{color:#c7c6ff;margin-left:6px;text-decoration:underline}
 .brief-list article{border-bottom:1px solid #8092af40}
 #news-feed article .brief{border-bottom:none;padding-bottom:2px}
 .brief-reply{font-size:13px;padding:5px 4px 9px}
+.brief-room{flex:none;max-width:100%;box-sizing:border-box;margin-bottom:6px;padding:6px 8px;font:inherit;font-size:14px;font-weight:700;color:light-dark(#4735ca,#c1b8ff);background:var(--surface);border:1px solid light-dark(#bbc5df,#536483);border-radius:8px}
 
 #card-tt .classroom:has(.tt-block){display:flex;align-items:center;gap:3px;opacity:1;min-width:0}
 #card-tt .classroom>span{overflow:hidden;text-overflow:ellipsis}

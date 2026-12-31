@@ -370,7 +370,11 @@ function showSheet(index){
   if(!b.disabled)b.title=pages[target].map(({el})=>names[el.id.slice(5)]||'빈칸').join(' · ')
  }
 }
-const room=lounge((text,task)=>edit(null,task,text),()=>{if(page==='home'){board();}})
+const room=lounge((text,task)=>edit(null,task,text),()=>{if(page==='home'){board();}},()=>{
+ const i=pages.findIndex(g=>g.some(({el})=>el.id==='card-news'&&el.isConnected))
+ if(page!=='home'||i<0)return false
+ showSheet(i);return true
+})
 const resizeGrid=new ResizeObserver(paginate)
 
 render()
