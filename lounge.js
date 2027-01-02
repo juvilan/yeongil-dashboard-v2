@@ -28,7 +28,7 @@ export function lounge(capture,onLogin,reveal=()=>true){
   const id=++round
   stop?.();stop=null
   panel.hidden=false
-  panel.innerHTML=`<div class="line room-top"><strong>교무실</strong><button class="end" aria-label="교무실 닫기">닫기 ×</button></div>
+  panel.innerHTML=`<div class="line room-top"><strong>교무실</strong><button class="end" aria-label="교무실 닫기">닫기 ×</button>${sid()?'<button class="room-logout">이 탭 연결 해제</button>':''}</div>
   <details><summary>Slack이 처음이세요? 가입 안내</summary>
   <ol><li>학교 담당자에게 <b>JUVILAN</b> 초대 메일을 요청하세요. 이미 받았다면 메일에서 초대를 수락하세요.</li>
   <li>초대받은 이메일로 가입하거나 로그인하세요. 새 워크스페이스를 만들 필요가 없습니다.</li>
@@ -36,6 +36,8 @@ export function lounge(capture,onLogin,reveal=()=>true){
   <a href="https://slack.com/intl/ko-kr/help/articles/212675257" target="_blank" rel="noopener noreferrer">Slack 공식 참여 안내 ↗</a></details><div class="room-body"></div>`
   panel.querySelector('button').onclick=close
   panel.querySelector('button').focus()
+  const out=panel.querySelector('.room-logout')
+  if(out)out.onclick=()=>{if(confirm('작성 중인 Slack 초안을 삭제하고 이 탭의 연결만 해제합니다. 다른 탭과 브라우저의 Slack 로그인은 그대로 남습니다. 해제할까요?'))api('logout')}
   const body=panel.querySelector('.room-body')
   if(!sid()){
    panel.querySelector('details').open=true
@@ -80,7 +82,7 @@ export function lounge(capture,onLogin,reveal=()=>true){
    if(session!==sid())throw Error('expired')
    return result
   },capture,focusTs,channel:channel()||localStorage.getItem(roomKey)||'',saveChannel:(id,name)=>setRoom({id,name}),connect:async()=>{
-   if(id===round){sessionStorage.removeItem('yi-slack-session');sync()}
+   if(id===round){if(session===sid())sessionStorage.removeItem('yi-slack-session');sync()}
   }})
  }
  function toggle(){panel.hidden?show():close()}
@@ -333,6 +335,8 @@ export function lounge(capture,onLogin,reveal=()=>true){
  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!panel.hidden&&!document.querySelector('dialog[open]'))close()})
  setInterval(()=>{if(!document.hidden){sync();if(document.querySelector('#news-feed')?.getClientRects().length)feed()}},60000)
  setInterval(sync,1500)
+ // 직접 해제하면 sync가 초안을 보관하기 전에 편집기부터 비운다. 만료 때는 이 신호가 오지 않는다
+ globalThis.addEventListener?.('yi-slack-logout',()=>{editors.clear();localStorage.removeItem(roomKey);loginMsg='';sync()})
  if(hasResponse())setTimeout(()=>{if(sessionStorage.getItem(homeKey)){sessionStorage.removeItem(homeKey);return homeLogin(true)}show();panel.querySelector('.room-popup')?.click()},0)
  return {feed,toggle}
 }

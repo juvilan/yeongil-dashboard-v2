@@ -31,8 +31,9 @@ async function authURL(verifier,state){
 }
 export async function sameWindow(){
  if(!clientId)throw Error('unconfigured')
- ++attempt
+ const current=++attempt
  const verifier=random(),state=random(),url=await authURL(verifier,state)
+ if(current!==attempt)return
  const hash=['#projects','#tools'].includes(location.hash)?location.hash:''
  sessionStorage.setItem(key,JSON.stringify({verifier,state,hash,until:Date.now()+300000}))
  location.assign(url)
@@ -91,7 +92,14 @@ export async function connectAccount(active,progress=()=>{}){
  }finally{clearInterval(timer);bus.close();win.close()}
 }
 export async function slackRequest(method,{channel,thread,cursor,text,id}={}){
- if(method==='logout'){disconnect();return {}}
+ if(method==='logout'){
+  // 직접 해제: 진행 중인 인증을 무효로 하고 이 탭에 남긴 방·초안까지 지운 뒤 화면에 알린다
+  ++attempt
+  disconnect()
+  for(const k of [key,'yi-brief-channel','yi-brief-label','yi-brief-drafts','yi-login-home'])sessionStorage.removeItem(k)
+  globalThis.dispatchEvent?.(new Event('yi-slack-logout'))
+  return {}
+ }
  const s=live
  if(!s||!sessionStorage.getItem(sk)){disconnect();throw Error('expired')}
  const api=async(name,data)=>{

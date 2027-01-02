@@ -397,7 +397,7 @@ export function renderProjects(el, api={}) {
     const box=dlg.querySelector('[data-slack]')
     const status=box.querySelector('p'),action=box.querySelector('button')
     const alive=()=>dlg.open&&box.isConnected
-    let stopped=false
+    let stopped=false,used=null // used: 요청을 시작한 세션. 늦은 응답이 새 세션을 지우지 않게 한다
     dlg.addEventListener('close',()=>{stopped=true},{once:true})
     const api=slackRequest
     function problem(e){
@@ -414,16 +414,18 @@ export function renderProjects(el, api={}) {
        network:'Slack 인증 서버에 연결하지 못했습니다.',
        unconfigured:'학교 Slack 앱 설정 전입니다. 지금은 아래에서 글을 복사해 주세요.',origin:'Slack 연결은 전용 HTTPS 주소에서 이용하세요.',expired:'인증이 취소되었거나 만료됐습니다. 다시 연결하세요.',ratelimited:'요청이 많습니다. 잠시 후 다시 시도하세요.',missing_scope:'앱의 권한 설정과 설치 상태를 확인하세요.'}
       status.textContent=errors[e.message]||'Slack에 연결하지 못했습니다. ('+e.message+')'
-      if(e.message==='expired')sessionStorage.removeItem(sk)
+      if(e.message==='expired'&&used===sessionStorage.getItem(sk))sessionStorage.removeItem(sk)
       action.disabled=false
     }
     async function channels(){
       action.disabled=true
+      used=sessionStorage.getItem(sk)
       const data=await api('channels')
       if(!alive()||stopped)return
       action.textContent='연결 해제'
       action.disabled=false
       action.onclick=async()=>{
+        if(!confirm('작성 중인 Slack 초안을 삭제하고 이 탭의 연결만 해제합니다. 다른 탭과 브라우저의 Slack 로그인은 그대로 남습니다. 해제할까요?'))return
         action.disabled=true
         try{await api('logout')}catch{}
         sessionStorage.removeItem(sk)
@@ -459,6 +461,7 @@ export function renderProjects(el, api={}) {
     }
     action.onclick=async()=>{
       action.disabled=true
+      used=null
       try{if(await connectAccount(()=>alive()&&!stopped,m=>status.textContent=m))await channels()}catch(e){problem(e)}
     }
     if(sessionStorage.getItem(sk))channels().catch(problem)
@@ -648,8 +651,15 @@ export function renderProjects(el, api={}) {
     }
   });
 
+  // 연결을 해제하면 공유창, 공동 프로젝트, 대화에 남은 Slack 글을 지우고 다시 그린다
+  forget = () => {
+    if (dlg.querySelector('[data-slack]')) { dlg.close(); dlg.replaceChildren(); }
+    render();
+  };
   render();
 }
+let forget = null; // 마지막으로 그린 화면만 정리한다
+globalThis.addEventListener?.('yi-slack-logout', () => forget?.());
 
 
 import {slackRequest,connectAccount} from './direct.js'
